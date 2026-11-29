@@ -272,11 +272,11 @@ const Editor = (() => {
     r.setStart(p.startContainer, p.startOffset); r.setEnd(q.startContainer, q.startOffset);
     const sel = document.getSelection(); sel.removeAllRanges(); sel.addRange(r);
   }
-  function format(kind) {
+  function format(kind, value) {
     const s = getSel();
     if (!s || s.collapsed) return false;
     const j = joinedSel(s);
-    const r = Rich.toggle(j.texts.join('\n'), j.a, j.z, kind, false);
+    const r = Rich.toggle(j.texts.join('\n'), j.a, j.z, kind, false, value);
     if (!r) return false;
     snap('format', true);
     const nt = r.text.split('\n');
@@ -356,8 +356,8 @@ const Editor = (() => {
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
     if (mod && !e.altKey) {
       const k = e.key.toLowerCase();
-      const f = !e.shiftKey ? { b: 'b', i: 'i', u: 'u' }[k] : k === 'x' ? 's' : null;
-      if (f) { e.preventDefault(); format(f); return; }
+      const f = !e.shiftKey ? { b: 'b', i: 'i', u: 'u' }[k] : k === 'x' ? 's' : k === 'h' ? 'h' : null;
+      if (f) { e.preventDefault(); format(f, f === 'h' ? (H.highlight ? H.highlight() : 'y') : undefined); return; }
     }
     if (mod && /^[1-6]$/.test(e.key)) { e.preventDefault(); changeType(curBlock(), ORDER[+e.key - 1]); return; }
     if (e.key === 'Tab' && !mod && !e.altKey) {

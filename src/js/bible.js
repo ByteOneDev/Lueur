@@ -244,10 +244,10 @@ const Bible = (() => {
     const el = (n.nodeType === 3 ? n.parentNode : n).closest && (n.nodeType === 3 ? n.parentNode : n).closest('.md');
     return el && root.contains(el) ? el : null;
   }
-  function format(kind) {
+  function format(kind, value) {
     const t = active(), sel = t && Rich.getSel(t);
     if (!sel || sel.a === sel.z) return false;
-    const text = Rich.textIn(t), r = Rich.toggle(text, sel.a, sel.z, kind);
+    const text = Rich.textIn(t), r = Rich.toggle(text, sel.a, sel.z, kind, true, value);
     if (!r) return false;
     snap(t, 'format', true);
     put(t, r.text, r.a, r.z);
@@ -322,8 +322,8 @@ const Bible = (() => {
         const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
         if (mod && !e.altKey && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
         if (mod && !e.altKey) {
-          const f = !e.shiftKey ? { b: 'b', i: 'i', u: 'u' }[k] : k === 'x' ? 's' : null;
-          if (f) { e.preventDefault(); format(f); return; }
+          const f = !e.shiftKey ? { b: 'b', i: 'i', u: 'u' }[k] : k === 'x' ? 's' : k === 'h' ? 'h' : null;
+          if (f) { e.preventDefault(); format(f, f === 'h' ? (H.highlight ? H.highlight() : 'y') : undefined); return; }
         }
         if (e.key === 'Enter' && !e.isComposing && !mod) { e.preventDefault(); newline(t); return; }
         return;

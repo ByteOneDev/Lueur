@@ -1,15 +1,19 @@
 /* Lueur — mise en forme légère (Markdown / Fountain)
    **gras**  *italique*  ***gras italique***  _souligné_  ~~barré~~
+   Surlignage : ==jaune==  =o=orange=o=  =r=rouge=r=  =p=rose=p=  =v=violet=v=  =b=bleu=b=  =g=vert=g=
    Le texte reste du texte brut : les marques sont conservées telles quelles (compatibles Fountain et Markdown).
    Ce module sait les afficher (HTML), les retirer (texte brut), les découper en lignes pour le PDF
    et ajouter / retirer une mise en forme sur une sélection. */
 const Rich = (() => {
   'use strict';
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  const RX = /\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*|\*\*(?=\S)(.+?)(?<=\S)\*\*|~~(?=\S)(.+?)(?<=\S)~~|\*(?=[^\s*])(.+?)(?<=[^\s*])\*|_(?=[^\s_])(.+?)(?<=[^\s_])_/gu;
+  const RX = /\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*|\*\*(?=\S)(.+?)(?<=\S)\*\*|~~(?=\S)(.+?)(?<=\S)~~|\*(?=[^\s*])(.+?)(?<=[^\s*])\*|_(?=[^\s_])(.+?)(?<=[^\s_])_|(==|=[orpvbg]=)(?=[^\s=])(.+?)(?<=[^\s=])\6/gu;
   const KINDS = [null, ['b', 'i'], ['b'], ['s'], ['i'], ['u']];
   const MK = [0, 3, 2, 2, 1, 1];
-  const has = s => /[*_~]/.test(String(s || ''));
+  const has = s => /[*_~=]/.test(String(s || ''));
+  /** Couleurs de surlignage : lettre → nom */
+  const COLORS = { y: 'Jaune', o: 'Orange', r: 'Rouge', p: 'Rose', v: 'Violet', b: 'Bleu', g: 'Vert' };
+  const hlMark = c => (c === 'y' ? '==' : `=${c}=`);
 
   /** Arbre : chaînes de texte et nœuds { k: ['b'…], mk: '**', c: [...] } */
   function tree(s) {
@@ -17,22 +21,27 @@ const Rich = (() => {
     let last = 0, m;
     while ((m = rx.exec(s))) {
       if (m.index > last) out.push(s.slice(last, m.index));
-      const g = [1, 2, 3, 4, 5].find(i => m[i] !== undefined);
-      out.push({ k: KINDS[g], mk: m[0].slice(0, MK[g]), c: tree(m[g]) });
+      if (m[6] !== undefined) {
+        const c = m[6] === '==' ? 'y' : m[6][1];
+        out.push({ k: ['h'], h: c, mk: m[6], c: tree(m[7]) });
+      } else {
+        const g = [1, 2, 3, 4, 5].find(i => m[i] !== undefined);
+        out.push({ k: KINDS[g], mk: m[0].slice(0, MK[g]), c: tree(m[g]) });
+      }
       last = m.index + m[0].length;
     }
     if (last < s.length) out.push(s.slice(last));
     return out;
   }
   const htmlOf = nodes => nodes.map(n => typeof n === 'string' ? esc(n)
-    : `<span class="mk">${esc(n.mk)}</span><span class="${n.k.map(k => 'r-' + k).join(' ')}">${htmlOf(n.c)}</span><span class="mk">${esc(n.mk)}</span>`).join('');
+    : `<span class="mk">${esc(n.mk)}</span><span class="${n.h ? 'r-h h-' + n.h : n.k.map(k => 'r-' + k).join(' ')}">${htmlOf(n.c)}</span><span class="mk">${esc(n.mk)}</span>`).join('');
   const plainOf = nodes => nodes.map(n => typeof n === 'string' ? n : plainOf(n.c)).join('');
   /** Caractères bruts avec leurs styles : { ch, f: {b,i,u,s}, mk } */
   function charsOf(nodes, f = {}, out = []) {
     for (const n of nodes) {
       if (typeof n === 'string') { for (let k = 0; k < n.length; k++) out.push({ ch: n[k], f, mk: false }); continue; }
       const g = Object.assign({}, f);
-      n.k.forEach(k => { g[k] = true; });
+      if (n.h) g.h = n.h; else n.k.forEach(k => { g[k] = true; });
       for (let k = 0; k < n.mk.length; k++) out.push({ ch: n.mk[k], f, mk: true });
       charsOf(n.c, g, out);
       for (let k = 0; k < n.mk.length; k++) out.push({ ch: n.mk[k], f, mk: true });
@@ -123,8 +132,8 @@ const Rich = (() => {
     let out = '';
     const map = []; // index brut de chaque caractère visible
     let i = 0;
-    const same = (a, b) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.u === !!b.u && !!a.s === !!b.s;
-    const any = f => f.b || f.i || f.u || f.s;
+    const same = (a, b) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.u === !!b.u && !!a.s === !!b.s && (a.h || '') === (b.h || '');
+    const any = f => f.b || f.i || f.u || f.s || f.h;
     while (i < chars.length) {
       let j = i;
       while (j < chars.length && same(chars[j].f, chars[i].f)) j++;
@@ -137,7 +146,8 @@ const Rich = (() => {
         while (!run[z - 1].ch.trim()) z--;
         for (let k = 0; k < a; k++) { map.push(out.length); out += run[k].ch; }
         const em = f.b && f.i ? '***' : f.b ? '**' : f.i ? '*' : '';
-        const open = (f.s ? '~~' : '') + (f.u ? '_' : '') + em, close = em + (f.u ? '_' : '') + (f.s ? '~~' : '');
+        const hm = f.h ? hlMark(f.h) : '';
+        const open = hm + (f.s ? '~~' : '') + (f.u ? '_' : '') + em, close = em + (f.u ? '_' : '') + (f.s ? '~~' : '') + hm;
         out += open;
         for (let k = a; k < z; k++) { map.push(out.length); out += run[k].ch; }
         out += close;
@@ -149,7 +159,7 @@ const Rich = (() => {
     return { out, map };
   }
   /** Applique `kind` (b, i, u, s) aux caractères [a, z) d'une ligne ; `on` = ajouter */
-  function applyLine(line, a, z, kind, on) {
+  function applyLine(line, a, z, kind, on, value) {
     const all = charsOf(tree(line));
     const vis = [];
     let pa = -1, pz = 0;
@@ -161,24 +171,24 @@ const Rich = (() => {
     });
     if (pa < 0) pa = vis.length;
     pz = Math.max(pa, pz);
-    for (let k = pa; k < pz; k++) vis[k] = { ch: vis[k].ch, f: Object.assign({}, vis[k].f, { [kind]: on }) };
+    for (let k = pa; k < pz; k++) vis[k] = { ch: vis[k].ch, f: Object.assign({}, vis[k].f, { [kind]: on ? (value || true) : undefined }) };
     const { out, map } = serialize(vis);
     return { line: out, a: map[pa], z: pz > pa ? map[pz - 1] + 1 : map[pa] };
   }
   /** Les caractères visibles non blancs de [a, z) ont-ils tous `kind` ? */
-  function isOn(line, a, z, kind) {
+  function isOn(line, a, z, kind, value) {
     const all = charsOf(tree(line));
     let seen = false;
     for (let raw = a; raw < Math.min(z, all.length); raw++) {
       const c = all[raw];
       if (c.mk || !c.ch.trim()) continue;
       seen = true;
-      if (!c.f[kind]) return false;
+      if (value ? c.f[kind] !== value : !c.f[kind]) return false;
     }
     return seen;
   }
   /** Bascule une mise en forme sur la sélection [a, z) d'un texte (une ou plusieurs lignes) */
-  function toggle(text, a, z, kind, md = true) {
+  function toggle(text, a, z, kind, md = true, value) {
     const lines = String(text).split('\n');
     const segs = [];
     let pos = 0;
@@ -192,10 +202,11 @@ const Rich = (() => {
       if (le > ls && l.slice(ls, le).trim()) segs.push({ i, ls, le });
     });
     if (!segs.length) return null;
-    const on = !segs.every(g => isOn(lines[g.i], g.ls, g.le, kind));
+    // Surlignage : même couleur → on l'enlève ; autre couleur → on la remplace ; value null → on efface
+    const on = kind === 'h' && value === null ? false : !segs.every(g => isOn(lines[g.i], g.ls, g.le, kind, value));
     let na = null, nz = null;
     for (const g of segs) {
-      const r = applyLine(lines[g.i], g.ls, g.le, kind, on);
+      const r = applyLine(lines[g.i], g.ls, g.le, kind, on, value);
       lines[g.i] = r.line;
       g.ra = r.a; g.rz = r.z;
     }
@@ -216,7 +227,9 @@ const Rich = (() => {
       const end = pos + l.length;
       if (a <= end) {
         const p = md ? PREFIX.exec(l) : null, s = Math.max(a - pos, p ? p[1].length : 0);
-        for (const k of ['b', 'i', 'u', 's']) out[k] = isOn(l, s, Math.max(s + 1, Math.min(z, end) - pos), k);
+        const e = Math.max(s + 1, Math.min(z, end) - pos);
+        for (const k of ['b', 'i', 'u', 's']) out[k] = isOn(l, s, e, k);
+        out.h = Object.keys(COLORS).find(c => isOn(l, s, e, 'h', c)) || null;
         break;
       }
       pos = end + 1;
@@ -270,7 +283,7 @@ const Rich = (() => {
         if (!line.length) line = w.slice();
         else if (line.length + 1 + w.length <= width) {
           const p = line[line.length - 1].f, n = w[0].f;
-          line.push({ ch: ' ', f: { u: p.u && n.u, s: p.s && n.s } }, ...w);
+          line.push({ ch: ' ', f: { u: p.u && n.u, s: p.s && n.s, h: p.h && p.h === n.h ? p.h : undefined } }, ...w);
         } else { flush(); line = w.slice(); }
       }
       flush();
@@ -279,7 +292,7 @@ const Rich = (() => {
       const segs = [];
       for (const c of line) {
         const l = segs[segs.length - 1];
-        if (l && !!l.f.b === !!c.f.b && !!l.f.i === !!c.f.i && !!l.f.u === !!c.f.u && !!l.f.s === !!c.f.s) l.s += c.ch;
+        if (l && !!l.f.b === !!c.f.b && !!l.f.i === !!c.f.i && !!l.f.u === !!c.f.u && !!l.f.s === !!c.f.s && (l.f.h || '') === (c.f.h || '')) l.s += c.ch;
         else segs.push({ s: c.ch, f: c.f });
       }
       return segs;
@@ -287,7 +300,9 @@ const Rich = (() => {
   }
   const lineText = segs => segs.map(g => g.s).join('');
 
-  /** Markdown : le souligné n'existe pas, on le traduit en <u> */
+  /** Teintes claires pour le PDF et le Markdown */
+  const HEX = { y: '#FBE59A', o: '#FBCFA3', r: '#F6B6AE', p: '#F6C2DA', v: '#D8CBF2', b: '#BFD9F4', g: '#C7E6C4' };
+  /** Markdown : le souligné et le surlignage n'existent pas, on les traduit en <u> et <mark> */
   function toMarkdown(text) {
     if (!has(text)) return String(text || '');
     return String(text).split('\n').map(l => {
@@ -296,11 +311,12 @@ const Rich = (() => {
         if (typeof n === 'string') return n;
         const inner = walk(n.c);
         if (n.k[0] === 'u') return `<u>${inner}</u>`;
+        if (n.h) return `<mark style="background:${HEX[n.h]}">${inner}</mark>`;
         return n.mk + inner + n.mk;
       }).join('');
       return pre + walk(tree(l.slice(pre.length)));
     }).join('\n');
   }
 
-  return { has, inline, plain, md, textIn, getSel, setSel, toggle, stateAt, linePrefix, wrap, lineText, toMarkdown };
+  return { COLORS, HEX, has, inline, plain, md, textIn, getSel, setSel, toggle, stateAt, linePrefix, wrap, lineText, toMarkdown };
 })();

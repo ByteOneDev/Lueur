@@ -600,3 +600,24 @@ body:not(.mode-bible) .bible-only { display: none !important; }
 .disk-row { gap: 10px; }
 .disk-path { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .disk-btns { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* ───────── Surlignage ───────── */
+:root {
+  --hl-y: rgba(250, 210, 60, .42); --hl-o: rgba(245, 150, 60, .36); --hl-r: rgba(232, 88, 76, .30);
+  --hl-p: rgba(236, 110, 168, .30); --hl-v: rgba(150, 110, 225, .30); --hl-b: rgba(80, 150, 232, .30); --hl-g: rgba(96, 186, 108, .32);
+}
+.r-h { border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.h-y { background: var(--hl-y); } .h-o { background: var(--hl-o); } .h-r { background: var(--hl-r); }
+.h-p { background: var(--hl-p); } .h-v { background: var(--hl-v); } .h-b { background: var(--hl-b); } .h-g { background: var(--hl-g); }
+#fmtBar .fb-hl { display: flex; align-items: center; gap: 1px; }
+#fmtBar button.hl { width: 22px; display: grid; place-items: center; background: transparent; }
+#fmtBar button.hl::before { content: ''; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06); transition: transform .12s; }
+#fmtBar button.hl:hover { background: transparent; }
+#fmtBar button.hl.h-y::before { background: var(--hl-y); } #fmtBar button.hl.h-o::before { background: var(--hl-o); }
+#fmtBar button.hl.h-r::before { background: var(--hl-r); } #fmtBar button.hl.h-p::before { background: var(--hl-p); }
+#fmtBar button.hl.h-v::before { background: var(--hl-v); } #fmtBar button.hl.h-b::before { background: var(--hl-b); }
+#fmtBar button.hl.h-g::before { background: var(--hl-g); }
+#fmtBar button.hl:hover::before { transform: scale(1.2); }
+#fmtBar button.hl.on::before { box-shadow: 0 0 0 2px var(--panel-solid), 0 0 0 3.5px var(--muted); }
+#fmtBar button.hl-x { width: 24px; font-family: var(--ui); font-size: 13px; }
+#fmtBar button.hl-x:disabled { opacity: .35; pointer-events: none; }

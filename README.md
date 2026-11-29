@@ -82,8 +82,10 @@ MAJUSCULES dans l'action. `⇥` ou `↵` pour accepter, `Échap` pour fermer.
 ## Mise en forme
 
 Sélectionnez du texte : une petite barre propose **gras** (`⌘B`), *italique* (`⌘I`), souligné (`⌘U`) et
-barré (`⌘⇧X`) — plus titre, liste et citation dans les bibles. Le texte reste du texte brut, marqué à la
-manière de Fountain / Markdown (`**gras**`, `*italique*`, `_souligné_`, `~~barré~~`) ; les marques ne
+barré (`⌘⇧X`), et le **surlignage** en 7 couleurs (jaune, orange, rouge, rose, violet, bleu, vert ;
+`⌘⇧H` reprend la dernière couleur, `⌀` l'efface) — plus titre, liste et citation dans les bibles. Le texte reste du texte brut, marqué à la
+manière de Fountain / Markdown (`**gras**`, `*italique*`, `_souligné_`, `~~barré~~`, `==jaune==`,
+`=r=rouge=r=`…) ; les marques ne
 s'affichent que dans la ligne où l'on écrit. Exports PDF, Fountain et Markdown conservent la mise en forme.
 
 ## Exports

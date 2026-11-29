@@ -119,6 +119,10 @@ const PDF = (() => {
         let cx = x;
         for (const g of segs) {
           const w = g.s.length * cw;
+          if (g.f.h && Rich.HEX[g.f.h]) {
+            const c = Rich.HEX[g.f.h].slice(1).match(/../g).map(h => (parseInt(h, 16) / 255).toFixed(3)).join(' ');
+            out.push(`q ${c} rg ${cx.toFixed(2)} ${(y - size * .26).toFixed(2)} ${w.toFixed(2)} ${(size * 1.08).toFixed(2)} re f Q`);
+          }
           if (g.s.trim()) out.push(`BT /F${bold || g.f.b ? 2 : 1} ${size} Tf ${g.f.i ? '1 0 0.21 1' : '1 0 0 1'} ${cx.toFixed(2)} ${y.toFixed(2)} Tm ${pdfStr(g.s)} Tj ET`);
           if (g.f.u) out.push(`${cx.toFixed(2)} ${(y - size * .15).toFixed(2)} ${w.toFixed(2)} ${(size * .05).toFixed(2)} re f`);
           if (g.f.s) out.push(`${cx.toFixed(2)} ${(y + size * .28).toFixed(2)} ${w.toFixed(2)} ${(size * .05).toFixed(2)} re f`);

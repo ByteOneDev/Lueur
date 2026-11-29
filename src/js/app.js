@@ -639,6 +639,11 @@
         const b = e.target.closest('button');
         if (!b) return;
         if (b.dataset.fmt) (this.ctx === 'script' ? Editor : Bible).format(b.dataset.fmt);
+        else if (b.dataset.hl) {
+          const c = b.dataset.hl === 'none' ? null : b.dataset.hl;
+          if (c) { S.highlight = c; Store.saveSettings(S); }
+          (this.ctx === 'script' ? Editor : Bible).format('h', c);
+        }
         else if (b.dataset.pre) Bible.prefix(b.dataset.pre);
         this.update();
       });
@@ -657,6 +662,8 @@
       const st = (ctx === 'script' ? Editor : Bible).formatState();
       this.el.classList.toggle('md', ctx === 'bible');
       $$('[data-fmt]', this.el).forEach(b => b.classList.toggle('on', !!st[b.dataset.fmt]));
+      $$('[data-hl]', this.el).forEach(b => b.classList.toggle('on', st.h ? b.dataset.hl === st.h : false));
+      $('.hl-x', this.el).disabled = !st.h;
       this.el.classList.remove('hidden');
       const rs = r.getClientRects(), bb = r.getBoundingClientRect(), first = rs.length ? rs[0] : bb;
       const w = this.el.offsetWidth, h = this.el.offsetHeight;
@@ -982,6 +989,7 @@
       lang: () => S.lang,
       autocomplete: () => !!S.autocomplete,
       sound: k => { if (S.typeSounds) Sound.key(k); },
+      highlight: () => S.highlight || 'y',
     });
     Bible.init({
       onChange: () => { if (script && script.kind === 'bible') scheduleSave(); },
@@ -991,6 +999,7 @@
         $('#docMeta').textContent = `Bible · ${plural(st.sections, 'section')}`;
       },
       sectionMenu: btn => togglePop('sectionMenu', btn),
+      highlight: () => S.highlight || 'y',
       toast,
     });
     Player.init();
