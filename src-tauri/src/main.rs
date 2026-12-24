@@ -74,7 +74,7 @@ fn install_in_place(archive: &[u8]) -> Result<(), String> {
     let bundle: PathBuf = exe
         .ancestors()
         .nth(3)
-        .filter(|p| p.extension().map_or(false, |x| x == "app"))
+        .filter(|p| p.extension().is_some_and(|x| x == "app"))
         .ok_or("bundle .app introuvable")?
         .to_path_buf();
     let contents = bundle.join("Contents");
@@ -101,7 +101,7 @@ fn install_in_place(archive: &[u8]) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .filter_map(|e| e.ok())
         .map(|e| e.path())
-        .find(|p| p.extension().map_or(false, |x| x == "app"));
+        .find(|p| p.extension().is_some_and(|x| x == "app"));
     let Some(new_app) = new_app else {
         cleanup(&work);
         return Err("aucune app dans l'archive".into());
@@ -224,8 +224,13 @@ fn autosave_write(dir: String, name: String, ext: String, content: String, prev:
     use std::fs;
     use std::path::PathBuf;
     let dir = PathBuf::from(dir);
+    if !dir.is_absolute() {
+        return Err("dossier d'enregistrement invalide".into());
+    }
+    if ext != "fountain" && ext != "md" {
+        return Err("type de fichier non pris en charge".into());
+    }
     fs::create_dir_all(&dir).map_err(|e| format!("dossier {} : {e}", dir.display()))?;
-    let ext: String = ext.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     let mut base: String = name
         .chars()
         .filter(|c| !c.is_control() && !"/\\:*?\"<>|".contains(*c))
@@ -258,7 +263,7 @@ fn autosave_write(dir: String, name: String, ext: String, content: String, prev:
     if let Some(old) = prev {
         if old != path
             && old.parent() == Some(dir.as_path())
-            && old.extension().map_or(false, |x| x == ext.as_str())
+            && old.extension().is_some_and(|x| x == ext.as_str())
             && old.is_file()
         {
             let _ = fs::remove_file(&old);
@@ -271,11 +276,16 @@ fn autosave_write(dir: String, name: String, ext: String, content: String, prev:
 #[tauri::command]
 fn reveal_path(path: String) -> Result<(), String> {
     let p = std::path::Path::new(&path);
+    if !p.is_absolute() {
+        return Err("chemin invalide".into());
+    }
     let mut cmd = std::process::Command::new("/usr/bin/open");
     if p.is_file() {
         cmd.arg("-R");
     } else {
+        // « -a Finder » : ouvrir un dossier, jamais lancer une app
         let _ = std::fs::create_dir_all(p);
+        cmd.args(["-a", "Finder"]);
     }
     cmd.arg(p).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
@@ -335,6 +345,9 @@ mod tests {
         // Titre vide
         let e = autosave_write(d.clone(), "  ".into(), "md".into(), "x".into(), None).unwrap();
         assert!(e.ends_with("Sans titre.md"));
+        // Chemin relatif ou type inattendu : refusé
+        assert!(autosave_write("relatif".into(), "x".into(), "md".into(), "x".into(), None).is_err());
+        assert!(autosave_write(d.clone(), "x".into(), "command".into(), "x".into(), None).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

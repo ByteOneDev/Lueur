@@ -47,6 +47,8 @@ const Store = (() => {
     index: () => load('index', []),
     getScript: id => load('script.' + id, null),
     putScript(s) {
+      // Rien de neuf : ouvrir un document ne doit pas le faire remonter dans la bibliothèque
+      try { if (localStorage.getItem(K + 'script.' + s.id) === JSON.stringify(s) && this.index().some(x => x.id === s.id)) return true; } catch (e) { /* on enregistre */ }
       s.updatedAt = Date.now();
       const ok = save('script.' + s.id, s);
       const idx = this.index().filter(x => x.id !== s.id);

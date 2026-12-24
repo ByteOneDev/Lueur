@@ -12,9 +12,12 @@ const PDF = (() => {
     0x0153: 0x9C, 0x017E: 0x9E, 0x0178: 0x9F,
   };
 
+  // Signes absents de l'encodage du PDF → équivalent le plus proche (sinon « ? »)
+  const NEAR = { '≈': '~', '−': '-', '‑': '-', '‐': '-', '→': '>', '←': '<', '′': "'", '″': '"' };
   function pdfStr(s) {
     let out = '(';
-    for (const ch of String(s)) {
+    for (let ch of String(s).normalize('NFC')) {
+      ch = NEAR[ch] || ch;
       let c = ch.codePointAt(0);
       if (c === 0xA0 || c === 0x202F || c === 0x2009 || c === 0x2007) c = 32;
       else if (c > 255 || (c >= 128 && c < 160)) c = WIN[c] || 63;
@@ -294,7 +297,10 @@ const PDF = (() => {
       ensure(80);
       if (y < H - M - 1) { y -= 18; }
       y -= 20;
-      ops.push(INK, doc.text(M, y, String(sec.title || ''), true, 17));
+      Paginate.wrap(String(sec.title || ''), chars(17)).forEach((ln, k) => {
+        if (k) { ensure(40); y -= 22; }
+        ops.push(INK, doc.text(M, y, ln, true, 17));
+      });
       y -= 10;
       ops.push(FAINT, `0.6 w ${M} ${y} m ${M + CW} ${y} l S`);
       y -= 8;
@@ -330,14 +336,15 @@ const PDF = (() => {
           const nLines = Paginate.wrap(plain(it.desc || ''), Math.floor(tw / doc.cw(10.5))).length;
           const th = 22 + (it.role ? 16 : 0) + nLines * 15;
           ensure(Math.max(ih, th) + 12);
-          const top = y - 6;
+          const top = y - 6, p0 = page;
           if (im) draw(im, M, top - ih, iw, ih);
           y = top - 15;
           ops.push(INK, doc.text(tx, y, String(it.name || 'Sans nom'), true, 13));
           if (it.role) { y -= 16; ops.push(MUTED, doc.text(tx, y, String(it.role), false, 10)); }
           y -= 4;
           para(it.desc || '', { x: tx, width: tw });
-          y = Math.min(y, top - ih) - 22;
+          // Description poursuivie sur la page suivante : l'image est restée sur la précédente
+          y = (page === p0 ? Math.min(y, top - ih) : y) - 22;
         }
       } else if (sec.kind === 'gallery') {
         const gap = 18, colW = (CW - gap) / 2;

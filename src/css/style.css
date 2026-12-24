@@ -621,3 +621,11 @@ body:not(.mode-bible) .bible-only { display: none !important; }
 #fmtBar button.hl.on::before { box-shadow: 0 0 0 2px var(--panel-solid), 0 0 0 3.5px var(--muted); }
 #fmtBar button.hl-x { width: 24px; font-family: var(--ui); font-size: 13px; }
 #fmtBar button.hl-x:disabled { opacity: .35; pointer-events: none; }
+
+/* Confirmations et saisies (Ask) */
+.modal.ask { z-index: 90; }
+.ask .modal-card { width: min(400px, 100%); padding: 22px; font-family: var(--ui); }
+.ask p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.ask input { width: 100%; box-sizing: border-box; margin-bottom: 16px; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 14px; }
+.ask-row { display: flex; justify-content: flex-end; gap: 8px; }
+.ask-row .ask-danger { background: #A8432F; color: #fff; }

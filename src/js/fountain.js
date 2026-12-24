@@ -22,8 +22,9 @@ const Fountain = (() => {
   }
 
   function parse(src) {
+    const notes = [];
     let text = String(src || '').replace(/\r\n?/g, '\n').replace(/^﻿/, '')
-      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\[\[[\s\S]*?\]\]/g, '');
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\[\[([\s\S]*?)\]\]/g, (m, n) => { n = n.replace(/\s+/g, ' ').trim(); if (n) notes.push(n); return ''; });
     let lines = text.split('\n');
     const meta = {};
     let i = 0;
@@ -47,7 +48,8 @@ const Fountain = (() => {
         if (inDlg && raw.length >= 2) continue;
         prevBlank = true; inDlg = false; continue;
       }
-      if (/^={3,}$/.test(line) || /^#/.test(line) || /^=(?!=)/.test(line)) { prevBlank = true; inDlg = false; continue; }
+      // Saut de page, section, synopsis — mais pas un surlignage (=o=…=o=), ni une réplique
+      if (!inDlg && (/^={3,}$/.test(line) || /^#/.test(line) || /^=(?!=|[orpvbg]=)/.test(line))) { prevBlank = true; inDlg = false; continue; }
       let t, x = line;
       if (inDlg) {
         t = /^\(.*\)$/.test(line) ? 'paren' : 'dialogue';
@@ -68,19 +70,25 @@ const Fountain = (() => {
       blocks.push({ t, x });
       prevBlank = false;
     }
-    return { meta, blocks };
+    return { meta, blocks, notes };
   }
 
-  function line(b) {
+  function line(b, next) {
     let x = String(b.x || '').replace(/\s+$/, '');
     switch (b.t) {
-      case 'scene': x = x.toUpperCase(); return SCENE_RE.test(x) ? x : '.' + x;
-      case 'character': x = x.toUpperCase(); return hasUpper(x.replace(/\([^)]*\)/g, '')) ? x : '@' + x;
-      case 'transition': x = x.toUpperCase(); return /TO:$/.test(x) ? x : '> ' + x;
+      case 'scene': x = Rich.upper(x); return SCENE_RE.test(x) ? x : '.' + x;
+      case 'character': {
+        // « @ » dès que la ligne seule ne serait pas reconnue comme un personnage
+        x = Rich.upper(x);
+        const n = x.replace(/\([^)]*\)/g, '');
+        const plainCue = isUpper(n) && /^[\p{L}\p{N}]/u.test(x) && !/[.!?]$/.test(n.trim()) && !SCENE_RE.test(x);
+        return plainCue && next && (next.t === 'dialogue' || next.t === 'paren') ? x : '@' + x;
+      }
+      case 'transition': x = Rich.upper(x); return /TO:$/.test(x) ? x : '> ' + x;
       case 'paren': x = x.trim(); return /^\(.*\)$/.test(x) ? x : '(' + x.replace(/^\(|\)$/g, '') + ')';
       case 'dialogue': return x;
       default:
-        if (SCENE_RE.test(x) || /^[.@>~=#!]/.test(x) || (isUpper(x) && /TO:$/.test(x))) return '!' + x;
+        if (SCENE_RE.test(x) || /^[.@>~=#!]/.test(x) || isTransition(x)) return '!' + x;
         return x;
     }
   }
@@ -88,11 +96,11 @@ const Fountain = (() => {
   function fromBlocks(blocks) {
     const out = [];
     let prev = null;
-    for (const b of blocks) {
-      if (!String(b.x || '').trim()) continue;
+    const full = blocks.filter(b => String(b.x || '').trim());
+    for (const [i, b] of full.entries()) {
       const tight = (b.t === 'paren' || b.t === 'dialogue') && prev && DLG.has(prev);
       if (out.length && !tight) out.push('');
-      out.push(line(b));
+      out.push(line(b, full[i + 1]));
       prev = b.t;
     }
     return out.join('\n');

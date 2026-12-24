@@ -7,9 +7,9 @@
 const Rich = (() => {
   'use strict';
   const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  const RX = /\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*|\*\*(?=\S)(.+?)(?<=\S)\*\*|~~(?=\S)(.+?)(?<=\S)~~|\*(?=[^\s*])(.+?)(?<=[^\s*])\*|_(?=[^\s_])(.+?)(?<=[^\s_])_|(==|=[orpvbg]=)(?=[^\s=])(.+?)(?<=[^\s=])\6/gu;
-  const KINDS = [null, ['b', 'i'], ['b'], ['s'], ['i'], ['u']];
-  const MK = [0, 3, 2, 2, 1, 1];
+  const RX = /\*\*\*(?=\S)(.+?)(?<=\S)\*\*\*|\*\*(?=\S)(.+?)(?<=\S)\*\*|~~(?=\S)(.+?)(?<=\S)~~|\*(?=[^\s*])(.+?)(?<=[^\s*])\*|(?<![\p{L}\p{N}])_(?=[^\s_])(.+?)(?<=[^\s_])_|_(?=[^\s_])(.+?)(?<=[^\s_])_(?![\p{L}\p{N}])|(==|=[orpvbg]=)(?=[^\s=])(.+?)(?<=[^\s=])\7/gu;
+  const KINDS = [null, ['b', 'i'], ['b'], ['s'], ['i'], ['u'], ['u']];
+  const MK = [0, 3, 2, 2, 1, 1, 1];
   const has = s => /[*_~=]/.test(String(s || ''));
   /** Couleurs de surlignage : lettre → nom */
   const COLORS = { y: 'Jaune', o: 'Orange', r: 'Rouge', p: 'Rose', v: 'Violet', b: 'Bleu', g: 'Vert' };
@@ -21,11 +21,11 @@ const Rich = (() => {
     let last = 0, m;
     while ((m = rx.exec(s))) {
       if (m.index > last) out.push(s.slice(last, m.index));
-      if (m[6] !== undefined) {
-        const c = m[6] === '==' ? 'y' : m[6][1];
-        out.push({ k: ['h'], h: c, mk: m[6], c: tree(m[7]) });
+      if (m[7] !== undefined) {
+        const c = m[7] === '==' ? 'y' : m[7][1];
+        out.push({ k: ['h'], h: c, mk: m[7], c: tree(m[8]) });
       } else {
-        const g = [1, 2, 3, 4, 5].find(i => m[i] !== undefined);
+        const g = [1, 2, 3, 4, 5, 6].find(i => m[i] !== undefined);
         out.push({ k: KINDS[g], mk: m[0].slice(0, MK[g]), c: tree(m[g]) });
       }
       last = m.index + m[0].length;
@@ -33,6 +33,8 @@ const Rich = (() => {
     if (last < s.length) out.push(s.slice(last));
     return out;
   }
+  /** Majuscules sans abîmer les marques de surlignage (=o= reste =o=) */
+  const upper = s => String(s || '').toUpperCase().replace(/=[ORPVBG]=/g, m => m.toLowerCase());
   const htmlOf = nodes => nodes.map(n => typeof n === 'string' ? esc(n)
     : `<span class="mk">${esc(n.mk)}</span><span class="${n.h ? 'r-h h-' + n.h : n.k.map(k => 'r-' + k).join(' ')}">${htmlOf(n.c)}</span><span class="mk">${esc(n.mk)}</span>`).join('');
   const plainOf = nodes => nodes.map(n => typeof n === 'string' ? n : plainOf(n.c)).join('');
@@ -160,6 +162,16 @@ const Rich = (() => {
   }
   /** Applique `kind` (b, i, u, s) aux caractères [a, z) d'une ligne ; `on` = ajouter */
   function applyLine(line, a, z, kind, on, value) {
+    const r = applyRaw(line, a, z, kind, on, value), text = plain(line);
+    // Un souligné en plein milieu d'un mot est illisible (nom_de_fichier) : on l'étend au mot entier
+    if (plain(r.line) === text) return r;
+    const word = /[\p{L}\p{N}*_~=]/u;
+    while (a > 0 && word.test(line[a - 1])) a--;
+    while (z < line.length && word.test(line[z])) z++;
+    const w = applyRaw(line, a, z, kind, on, value);
+    return plain(w.line) === text ? w : { line, a, z };
+  }
+  function applyRaw(line, a, z, kind, on, value) {
     const all = charsOf(tree(line));
     const vis = [];
     let pa = -1, pz = 0;
@@ -318,5 +330,5 @@ const Rich = (() => {
     }).join('\n');
   }
 
-  return { COLORS, HEX, has, inline, plain, md, textIn, getSel, setSel, toggle, stateAt, linePrefix, wrap, lineText, toMarkdown };
+  return { COLORS, HEX, has, upper, inline, plain, md, textIn, getSel, setSel, toggle, stateAt, linePrefix, wrap, lineText, toMarkdown };
 })();

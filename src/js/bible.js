@@ -141,22 +141,29 @@ const Bible = (() => {
     inp.click();
   }
   async function addImages(s, files) {
-    const list = [...files].filter(f => f.type.startsWith('image/'));
+    const d = doc, list = [...files].filter(f => f.type.startsWith('image/'));
     if (!list.length) return;
     H.toast && H.toast(list.length > 1 ? `Import de ${list.length} images…` : 'Import de l’image…');
     for (const f of list) {
       try { const r = await Images.fromFile(f); s.items.push({ id: Store.uid(), img: r.id, caption: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ') }); }
       catch (e) { console.warn(e); }
     }
-    rerenderSection(s); changed(true);
+    landed(d, s);
+  }
+  /** Fin d'un import : le document a pu être fermé entre-temps */
+  function landed(d, s) {
+    if (doc === d) { rerenderSection(s); changed(true); } else if (Store.getScript(d.id)) Store.putScript(d);
   }
   async function setItemImage(s, it, file) {
     if (!file || !file.type.startsWith('image/')) return;
-    const r = await Images.fromFile(file);
+    const d = doc;
+    let r;
+    try { r = await Images.fromFile(file); }
+    catch (e) { console.warn(e); H.toast && H.toast('Image illisible'); return; }
     const old = it.img;
     it.img = r.id;
     if (old) Images.del(old);
-    rerenderSection(s); changed(true);
+    landed(d, s);
   }
   function addItem(s) {
     let it;
@@ -331,7 +338,7 @@ const Bible = (() => {
       const single = t.dataset.f === 'title' || ['title', 'genre', 'credit', 'author'].includes(t.dataset.meta) || ['name', 'role', 'caption'].includes(t.dataset.if);
       if (e.key === 'Enter' && single) { e.preventDefault(); t.blur(); }
     });
-    root.addEventListener('click', e => {
+    root.addEventListener('click', async e => {
       const t = e.target;
       const s = secOf(t);
       if (t.closest('[data-addsec-menu]')) { H.sectionMenu && H.sectionMenu(t.closest('[data-addsec-menu]')); return; }
@@ -347,7 +354,9 @@ const Bible = (() => {
       }
       if (t.closest('[data-delsec]')) {
         const full = s.kind === 'text' ? String(s.body || '').trim() : (s.items || []).length;
-        if (full && !confirm(`Supprimer la section « ${s.title || 'Sans titre'} » et son contenu ?`)) return;
+        const d = doc;
+        if (full && !await Ask.confirm(`Supprimer la section « ${s.title || 'Sans titre'} » et son contenu ?`)) return;
+        if (doc !== d) return;
         Images.del((s.items || []).map(it => it.img));
         doc.sections = doc.sections.filter(x => x !== s);
         render(); changed(true); return;

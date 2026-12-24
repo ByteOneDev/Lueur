@@ -277,6 +277,7 @@
 
   /* ───────── Notes & tableau ───────── */
   function renderNotes() {
+    if (!script || !script.notes) return;
     const notes = script.notes;
     $('#noteList').innerHTML = notes.map(n => `
       <div class="note-row${n.done ? ' done' : ''}">
@@ -299,6 +300,7 @@
     $('#polaroidReset').classList.toggle('hidden', !script.image);
   }
   function loadImage(file) {
+    const doc = script;
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
@@ -307,8 +309,8 @@
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        script.image = c.toDataURL('image/jpeg', .84);
-        renderImage(); saveNow();
+        doc.image = c.toDataURL('image/jpeg', .84);
+        if (doc === script) { renderImage(); saveNow(); } else if (Store.getScript(doc.id)) Store.putScript(doc);
       };
       img.src = reader.result;
     };
@@ -355,7 +357,10 @@
       script.blocks = Editor.blocks();
       script.pages = D.pag ? Math.max(1, D.pag.pages.length) : 1;
     }
-    setStatus(Store.putScript(script) ? 'saved' : 'error');
+    const ok = Store.putScript(script);
+    if (!ok && !saveNow.failed) toast('Enregistrement impossible : stockage plein. Exportez ce document pour ne rien perdre.');
+    saveNow.failed = !ok;
+    setStatus(ok ? 'saved' : 'error');
     Disk.check();
   }
 
@@ -364,7 +369,7 @@
      (scénario → .fountain, bible → .md) dès que 10 mots ont été ajoutés ou supprimés depuis la dernière écriture,
      puis à la fermeture du document ou de l'app. L'enregistrement interne continue en parallèle. */
   const Disk = {
-    STEP: 10, dir: '', base: null, baseId: null, dirty: false, busy: null,
+    STEP: 10, dir: '', base: null, baseId: null, dirty: false, queue: Promise.resolve(),
     async init() {
       if (!TAURI) return;
       try { this.dir = S.diskDir || await invoke('autosave_default_dir'); } catch (e) { console.warn(e); }
@@ -403,29 +408,32 @@
     async write() {
       const doc = script;
       if (!this.on()) return;
-      if (this.busy) await this.busy;
-      const job = (async () => {
-        if (!this.dir) await this.init();
-        const bible = doc.kind === 'bible';
-        const content = bible ? Bible.toMarkdown(doc) : Fountain.stringify(doc);
-        const words = this.words(doc);
+      // Une écriture à la fois : deux écritures simultanées créeraient « Titre 2 »
+      this.queue = this.queue.then(async () => {
+        // Document supprimé pendant l'attente : ne pas le faire réapparaître
+        if (!Store.getScript(doc.id)) return;
+        // Ce qui est tapé pendant l'écriture remettra « dirty » à vrai
+        if (doc === script) this.dirty = false;
         try {
+          if (!this.dir) await this.init();
+          const bible = doc.kind === 'bible';
+          const content = bible ? Bible.toMarkdown(doc) : Fountain.stringify(doc);
+          const words = this.words(doc);
           const path = await invoke('autosave_write', {
             dir: this.dir, name: fileBase(doc.title), ext: bible ? 'md' : 'fountain', content, prev: doc.diskPath || null,
           });
           if (path !== doc.diskPath) { doc.diskPath = path; Store.putScript(doc); }
           if (doc === script) {
-            this.base = words; this.baseId = doc.id; this.dirty = false;
+            this.base = words; this.baseId = doc.id;
             if (!$('#status').classList.contains('dirty')) { setStatus('disk'); $('#status').title = path; }
           }
         } catch (e) {
+          if (doc === script) this.dirty = true;
           console.warn('Lueur: enregistrement sur le disque impossible', e);
           toast('Enregistrement sur le disque impossible : ' + e);
         }
-      })();
-      this.busy = job;
-      await job;
-      if (this.busy === job) this.busy = null;
+      });
+      return this.queue;
     },
     short: p => String(p || '').replace(/^\/Users\/[^/]+/, '~'),
   };
@@ -493,6 +501,7 @@
       },
     });
     openScript(s.id);
+    parsed.notes.forEach(addNote);
     toast(`« ${title} » importé`);
   }
   async function importFile() {
@@ -527,9 +536,11 @@
     tp.classList.toggle('hidden');
   }
   function setFocus(on) {
+    // Ne pas quitter un plein écran que l'utilisateur a choisi lui-même
+    if (on === document.body.classList.contains('focus')) return;
     document.body.classList.toggle('focus', on);
     if (TAURI) {
-      try { TAURI.window.getCurrentWindow().setFullscreen(on); } catch (e) { /* ignore */ }
+      TAURI.window.getCurrentWindow().setFullscreen(on).catch(() => {});
     } else if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
     } else if (!on && document.fullscreenElement) {
@@ -616,7 +627,7 @@
     async install(restart) {
       if (this.busy) return;
       this.busy = true;
-      saveNow();
+      saveNow(); await Disk.flush();
       if (restart) { $('#updateGo').disabled = true; $('#updateGo').textContent = 'Téléchargement…'; }
       try {
         const v = await invoke('install_update', { restart });
@@ -771,7 +782,7 @@
       if (del) {
         e.stopPropagation();
         const it = Store.index().find(x => x.id === del.dataset.del);
-        if (confirm(`Supprimer « ${it ? it.title : 'ce scénario'} » ? Cette action est définitive.`)) { Store.deleteScript(del.dataset.del); renderLibrary(); }
+        Ask.confirm(`Supprimer « ${(it && it.title) || 'Sans titre'} » ? Cette action est définitive.`).then(ok => { if (ok) { Store.deleteScript(del.dataset.del); renderLibrary(); } });
         return;
       }
       const o = e.target.closest('[data-open]');
@@ -951,19 +962,25 @@
       }
     });
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !TAURI) document.body.classList.remove('focus'); });
+    // Un fichier lâché hors d'une zone d'image remplacerait toute l'app par ce fichier
+    window.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+    window.addEventListener('drop', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
     window.addEventListener('beforeunload', saveNow);
+    // L'app peut être quittée juste après avoir perdu le focus : on n'attend pas
+    window.addEventListener('blur', () => { if (script && $('#status').classList.contains('dirty')) saveNow(); Disk.flush(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { saveNow(); Disk.flush(); } });
     window.addEventListener('resize', () => { if (script && script.kind !== 'bible') renderPageMarks(); });
   }
 
-  function renameCharacter(old) {
-    const next = (prompt(`Renommer ${cap(old)} en :`, old) || '').trim().toUpperCase();
-    if (!next || next === old) return;
+  async function renameCharacter(old) {
+    const doc = script;
+    const next = (await Ask.prompt(`Renommer ${cap(old)} en :`, old) || '').trim().toUpperCase();
+    if (!next || next === old || script !== doc) return;
     const reEsc = old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const word = new RegExp(`(^|[^\\p{L}\\p{N}])${reEsc}(?=$|[^\\p{L}\\p{N}])`, 'gu');
     const list = Editor.blocks().map(b => {
-      if (b.t === 'character' && Fountain.speaker(b.x) === old) return { t: b.t, x: b.x.toUpperCase().replace(old, next) };
-      if (b.t === 'action') return { t: b.t, x: b.x.replace(word, `$1${next}`) };
+      if (b.t === 'character' && Fountain.speaker(b.x) === old) return { t: b.t, x: Rich.upper(b.x).replace(old, () => next) };
+      if (b.t === 'action') return { t: b.t, x: b.x.replace(word, (m, a) => a + next) };
       return b;
     });
     if (script.colors[old] != null) { script.colors[next] = script.colors[old]; delete script.colors[old]; }
